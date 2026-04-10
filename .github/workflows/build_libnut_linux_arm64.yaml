@@ -1,0 +1,59 @@
+name: Build libnut linux-arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'git ref to build (branch/tag/sha)'
+        required: false
+        default: 'develop'
+
+defaults:
+  run:
+    working-directory: ./libnut-core
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Verify runner arch
+        working-directory: .
+        run: |
+          uname -m
+          test "$(uname -m)" = "aarch64"
+
+      - name: Install system deps
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential \
+            libx11-dev libxtst-dev libpng-dev zlib1g-dev
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install & build
+        run: |
+          npm i
+          npm run build:release
+          file build/Release/libnut.node
+
+      - name: Verify ELF arch
+        run: |
+          file build/Release/libnut.node | grep -q 'aarch64' \
+            || (echo "Not aarch64 ELF" && exit 1)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libnut-linux-arm64
+          path: libnut-core/build/Release/libnut.node
+          if-no-files-found: error
+          retention-days: 30
